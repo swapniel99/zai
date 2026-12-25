@@ -82,7 +82,7 @@ Parallel tool calls fire all `tool_start` events before any `tool_end` (via `asy
 ### Tool fallback chains
 - `read_webpage`: httpx with certificate checks → explicit error string (LLM falls back to `search_web`)
 - `search_reddit`: Reddit public JSON API → `ddgs` `site:reddit.com` search
-- `get_climate_data`: Open-Meteo Forecast API when it covers the rest of the current month, otherwise Archive API (ERA5, avg of the 3 most recent complete years)
+- `get_climate_data`: Open-Meteo Forecast API for exact dates that all fall within 15 days, otherwise Archive API (ERA5, avg of the 3 most recent complete years). Months always use the archive
 
 ### Key dependencies
 - `fastmcp` — MCP server framework

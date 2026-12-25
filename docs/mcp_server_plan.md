@@ -69,8 +69,8 @@ Replaced with `ddgs` — correct package name for the maintained fork. Same API 
 2. `ddgs.text("site:reddit.com …")` — anonymous fallback when API is unavailable
 
 **`get_climate_data`** (two-path, not fallback):
-- Forecast covers the rest of the current month → Open-Meteo Forecast API
-- Otherwise → Open-Meteo Archive API, 3 most recent complete years averaged
+- Exact dates that all fall within 15 days → Open-Meteo Forecast API
+- Months, and all other dates → Open-Meteo Archive API, 3 most recent complete years averaged
 
 ### `calendar_math` resolution pipeline
 `parsedatetime` → `dateparser` → `calendar.monthcalendar()` (ordinal weekday patterns).

@@ -71,7 +71,7 @@ User → FastAPI (main.py)
 | `read_webpage` | Extracts clean text from any URL (readability + BS4) |
 | `search_reddit` | Searches travel subreddits for first-hand experiences |
 | `search_media` | Returns images and YouTube videos for a destination |
-| `get_climate_data` | Open-Meteo Forecast API (late in the current month) or ERA5 archive (3-year average) |
+| `get_climate_data` | Open-Meteo forecast for exact dates within 15 days, otherwise ERA5 archive (3-year average) |
 | `calendar_math` | Resolves fuzzy date expressions to concrete ranges |
 
 ---

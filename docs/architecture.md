@@ -71,9 +71,9 @@ The agent talks to a **single** `FastMCP` server (`mcp_server.py`) exposing exac
 * **Backend:** Custom `tools/calendar_math.py` — hybrid resolution pipeline: `parsedatetime` (relative/offset expressions) → `dateparser` (absolute/multilingual) → `calendar.monthcalendar()` (ordinal patterns like "last Sunday of December"). Uses `datetime.now()` as the temporal anchor.
 * **Purpose:** Resolves dates mathematically, eliminating LLM hallucination risk for time-sensitive itineraries (e.g., "the last Tuesday of January 2027", "14 days from today").
 
-### 6. `get_climate_data(location: str, month: str) -> str` *(async)*
+### 6. `get_climate_data(location: str, month: str = "", start_date: str = "", end_date: str = "") -> str` *(async)*
 * **Backend:** Custom `tools/get_climate_data.py` — calls Open-Meteo APIs directly via `httpx.AsyncClient` (free, no API key):
   - Geocoding API — resolves location name to lat/lon
-  - Forecast API (`api.open-meteo.com`) — used only when it covers the rest of the current month
+  - Forecast API (`api.open-meteo.com`) — only for exact dates that all fall within 15 days
   - Archive API (`archive-api.open-meteo.com`) — ERA5 historical data; fetches 3 prior years concurrently via `asyncio.gather` and averages the results for future month queries
-* **Purpose:** Returns temperature range and precipitation for a location and month. Eliminates reliance on LLM training data for climate questions.
+* **Purpose:** Returns temperature range and precipitation for a location, for a month or exact dates. Eliminates reliance on LLM training data for climate questions.

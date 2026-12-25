@@ -166,15 +166,12 @@ class TestGetClimateData:
         assert "failed" not in r.lower()
         assert "could not" not in r.lower()
 
-    async def test_forecast_current_month(self):
+    async def test_current_month_is_an_average(self):
         from tools.get_climate_data import get_climate_data
 
-        forecast_month = datetime.now().strftime("%B %Y")
-        r = await get_climate_data("Tokyo, Japan", forecast_month)
-        assert "tokyo" in r.lower()
+        r = await get_climate_data("Tokyo, Japan", datetime.now().strftime("%B %Y"))
+        assert "typical climate for tokyo" in r.lower()
         assert "°c" in r.lower()
-        assert "failed" not in r.lower()
-        assert "could not" not in r.lower()
 
     async def test_past_month_without_year(self):
         from tools.get_climate_data import get_climate_data
@@ -190,18 +187,47 @@ class TestGetClimateData:
         r = await get_climate_data("Hanoi", f"March {datetime.now().year + 2}")
         assert "avg high" in r.lower()
 
-    def test_year_and_source_selection(self):
-        from tools.get_climate_data import _archive_years, _month_range, _resolve_year, _use_forecast
+    @pytest.mark.parametrize("first_day,last_day,source", [
+        (0, 14, "forecast for"),          # the whole forecast range
+        (4, 11, "forecast for"),
+        (10, 20, "typical climate for"),  # only partly covered by the forecast
+        (200, 210, "typical climate for"),
+    ])
+    async def test_exact_dates(self, first_day, last_day, source):
+        from tools.get_climate_data import get_climate_data
 
-        today = date(2026, 12, 25)
-        assert _resolve_year(4, None, today) == 2027
-        assert _resolve_year(12, None, today) == 2026
-        assert _archive_years(4, 2027, today) == [2026, 2025, 2024]
-        assert _archive_years(3, 2028, today) == [2026, 2025, 2024]
-        assert _archive_years(12, 2027, today) == [2025, 2024, 2023]
-        assert _use_forecast(*_month_range(2026, 12), today)
-        # Only part of January is in forecast range, so its rain total would be partial
-        assert not _use_forecast(*_month_range(2027, 1), today)
+        start, end = (date.today() + timedelta(days=n) for n in (first_day, last_day))
+        r = await get_climate_data("Hanoi", start_date=start.isoformat(), end_date=end.isoformat())
+        assert r.lower().startswith(source)
+        assert "avg high" in r.lower()
+
+    @pytest.mark.parametrize("start,end", [
+        ("2027-05-10", "2027-05-01"), ("2027-05-10", ""), ("10 May", "12 May"),
+    ])
+    async def test_invalid_dates_return_error(self, start, end):
+        from tools.get_climate_data import get_climate_data
+
+        r = await get_climate_data("Hanoi", start_date=start, end_date=end)
+        assert "start_date" in r
+
+    async def test_missing_month_and_dates_returns_error(self):
+        from tools.get_climate_data import get_climate_data
+
+        assert "could not parse month" in (await get_climate_data("Hanoi")).lower()
+
+    @pytest.mark.parametrize("start,end,latest", [
+        # A trip across New Year, asked near the end of December
+        (date(2026, 12, 29), date(2027, 1, 5), (date(2025, 12, 29), date(2026, 1, 5))),
+        (date(2026, 12, 1), date(2026, 12, 31), (date(2025, 12, 1), date(2025, 12, 31))),
+        (date(2028, 3, 1), date(2028, 3, 31), (date(2026, 3, 1), date(2026, 3, 31))),
+        (date(2028, 2, 20), date(2028, 2, 29), (date(2026, 2, 20), date(2026, 2, 28))),
+    ])
+    def test_archive_periods(self, start, end, latest):
+        from tools.get_climate_data import _archive_periods
+
+        periods = _archive_periods(start, end, date(2026, 12, 31))
+        assert periods[0] == latest
+        assert len(periods) == 3
 
     async def test_bad_location_returns_geocode_error(self):
         from tools.get_climate_data import get_climate_data

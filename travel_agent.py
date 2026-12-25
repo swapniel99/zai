@@ -63,8 +63,10 @@ def _tool_label(name: str, args: dict) -> str:
             return f"Resolving date '{q}'"
         case "get_climate_data_tool":
             loc = args.get("location", "")
-            month = args.get("month", "")
-            return f"Fetching climate for {loc}, {month}"
+            when = args.get("month", "")
+            if args.get("start_date"):
+                when = f"{args['start_date']} to {args.get('end_date', '')}"
+            return f"Fetching climate for {loc}, {when}"
         case _:
             return name
 

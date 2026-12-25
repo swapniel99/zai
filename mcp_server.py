@@ -108,14 +108,18 @@ def calendar_math_tool(query: str) -> str:
 
 
 @mcp.tool()
-async def get_climate_data_tool(location: str, month: str) -> str:
+async def get_climate_data_tool(
+    location: str, month: str = "", start_date: str = "", end_date: str = ""
+) -> str:
     """
-    Get average temperature range and precipitation for a location and month.
-    month: month name or 'Month YYYY' — e.g. 'April', 'April 2027', 'January'.
-    Uses the live forecast late in the current month; ERA5 historical archive (3-year avg) otherwise.
+    Get average temperature range and precipitation for a location, for exact dates or a whole month.
+    start_date, end_date: YYYY-MM-DD — use these whenever the travel dates are known.
+    Returns the live forecast if every date is within about 2 weeks; otherwise the 3-year average for those dates.
+    month: month name or 'Month YYYY' — e.g. 'April', 'April 2027'. Use when only the month is known.
+    Always returns the 3-year average.
     """
-    _log.info("get_climate_data location=%r month=%r", location, month)
-    result = await get_climate_data(location, month)
+    _log.info("get_climate_data location=%r month=%r dates=%r..%r", location, month, start_date, end_date)
+    result = await get_climate_data(location, month, start_date, end_date)
     _log.info("get_climate_data → %d chars", len(result))
     return result
 
