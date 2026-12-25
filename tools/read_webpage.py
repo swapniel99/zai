@@ -18,24 +18,15 @@ def _extract(html: str) -> str:
 
 
 async def read_webpage(url: str) -> str:
-    # Primary: standard TLS
     try:
         async with httpx.AsyncClient(headers=HEADERS, follow_redirects=True, timeout=15) as client:
             r = await client.get(url)
             r.raise_for_status()
             return _extract(r.text)
-    except (ssl.SSLError, httpx.ConnectError, httpx.RemoteProtocolError):
-        pass
     except httpx.HTTPStatusError as e:
         return f"HTTP {e.response.status_code} fetching {url}"
-
-    # Fallback: skip TLS cert verification (expired/self-signed certs)
-    try:
-        async with httpx.AsyncClient(headers=HEADERS, follow_redirects=True, timeout=15, verify=False) as client:
-            r = await client.get(url)
-            r.raise_for_status()
-            return _extract(r.text)
     except (ssl.SSLError, httpx.ConnectError, httpx.RemoteProtocolError) as e:
-        return f"Site has unrecoverable TLS configuration error, cannot fetch {url}. Use search snippets instead."
+        # Never retry without certificate checks: the agent relies on these pages for visa and safety advice
+        return f"Could not connect securely to {url}: {e}. Use search snippets instead."
     except Exception as e:
-        return f"Failed to fetch {url}: {e}"
+        return f"Failed to fetch {url}: {type(e).__name__}: {e}"

@@ -17,6 +17,7 @@ _FUZZY_MONTH_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _FUZZY_DAY = {"early": 5, "mid": 15, "middle": 15, "late": 25}
+_FUZZY_END = {"early": 10, "mid": 20, "middle": 20}  # "late" runs to month end
 
 _ORDINAL_PATTERN = re.compile(
     r"(last|first|second|third|fourth)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
@@ -45,14 +46,17 @@ def _resolve_fuzzy_month(query: str, now: datetime) -> datetime | None:
     fuzzy, month_name, year_str = m.groups()
     year = int(year_str) if year_str else now.year
     month = _MONTH_MAP[month_name.lower()]
-    # If month already passed this year and no year specified, use next year
-    if not year_str and datetime(year, month, 1) < now:
-        year += 1
     day = _FUZZY_DAY[fuzzy.lower()]
-    # Clamp to last day of month
-    last_day = calendar.monthrange(year, month)[1]
-    day = min(day, last_day)
-    return datetime(year, month, day)
+    if year_str:
+        return datetime(year, month, day)
+
+    # Without a year, use the next period that has not ended yet
+    period_end = _FUZZY_END.get(fuzzy.lower(), calendar.monthrange(year, month)[1])
+    if (month, period_end) < (now.month, now.day):
+        return datetime(year + 1, month, day)
+    # If the period is under way, do not return a date that has already passed
+    today = datetime(now.year, now.month, now.day)
+    return max(datetime(year, month, day), today)
 
 
 def _resolve_ordinal_weekday(query: str, now: datetime) -> datetime | None:
@@ -67,15 +71,17 @@ def _resolve_ordinal_weekday(query: str, now: datetime) -> datetime | None:
     target_weekday = _WEEKDAY_MAP[weekday_name.lower()]
     ordinal_idx = _ORDINAL_MAP[ordinal.lower()]
 
-    # calendar.monthcalendar returns weeks; 0 = day not in month
-    weeks = calendar.monthcalendar(year, month)
-    days = [week[target_weekday] for week in weeks if week[target_weekday] != 0]
+    def in_year(y: int) -> datetime:
+        # calendar.monthcalendar returns weeks; 0 = day not in month
+        weeks = calendar.monthcalendar(y, month)
+        days = [week[target_weekday] for week in weeks if week[target_weekday] != 0]
+        return datetime(y, month, days[ordinal_idx])
 
-    if not days:
-        return None
-
-    day = days[ordinal_idx]
-    return datetime(year, month, day)
+    result = in_year(year)
+    # Without a year, use the next occurrence
+    if not year_str and result.date() < now.date():
+        result = in_year(year + 1)
+    return result
 
 
 def _resolve_parsedatetime(query: str, now: datetime) -> datetime | None:

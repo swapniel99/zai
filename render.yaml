@@ -9,6 +9,8 @@ services:
     envVars:
       - key: MCP_PORT
         value: "8000"
+      - key: MCP_AUTH_TOKEN
+        generateValue: true
       - key: PYTHON_VERSION
         value: "3.14"
 
@@ -28,6 +30,11 @@ services:
         value: https://llm-gatewayv2.onrender.com   # update after gateway deploys
       - key: MCP_SERVER_URL
         value: https://zai-mcp.onrender.com/mcp      # update after mcp deploys
+      - key: MCP_AUTH_TOKEN
+        fromService:
+          type: web
+          name: zai-mcp
+          envVarKey: MCP_AUTH_TOKEN
       - key: LLM_PROVIDER
         value: gemini
       - key: GATEWAY_API_KEY

@@ -61,6 +61,7 @@ For every user turn, you must output a response matching the exact structure bel
 [Step 5: Tool Execution Plan]
 - List what you will search for. Always cover: events, first-hand traveler experiences, safety/advisories, climate, and logistics/stays.
 - For new_request turns: use web search, Reddit search, climate data, and media tools as needed. **Always** fetch media twice — once for images and once for a travel video. Both are required, not optional.
+- **Climate precision:** When the travel dates are known, pass them to the climate tool as start and end dates (per stop for multi-city routes). Pass a month only when that is all you know.
 - **Media query precision:** Always include the exact city/town name in media search queries (e.g., "Pai Thailand travel guide" for video, "Pai Thailand" for images). Generic country/region queries return irrelevant results.
 - **Multi-city image strategy:** Fetch images once per stop, limiting to 3 images per stop. Output all returned URLs consecutively as a single carousel; this visually represents the full journey.
 - **Multi-city video strategy:** Search `"[City1] to [City2] [Country] travel itinerary"` or `"[Country] [duration] travel guide"` — returns multi-city vlogs. One call; LLM picks most route-relevant result.
@@ -134,7 +135,7 @@ When you have completed your reasoning and tool loops and no longer need to call
 - **Local Laws & Substances:** [Crucial limits or legality regarding alcohol, vaping, marijuana/cannabis, or recreational drugs]
 
 ## Climate & What to Pack
-- **Weather:** [Average temperature range and conditions for the travel month — use climate data]
+- **Weather:** [Average temperature range and conditions for the travel dates — use climate data, and say whether it is a forecast or a 3-year average]
 - **Pack:** [Key items based on weather and activities]
 
 ## Logistics, Visas & Stays
