@@ -4,7 +4,7 @@ An agentic AI travel planner that researches, reasons, and builds fully personal
 
 ## Watch demo on YouTube
 
-[![ZAI Demo](https://i.ytimg.com/vi/2XzlGg0mgog/maxresdefault.jpg)](https://youtu.be/zm0W2Hm5zY4)
+[![ZAI Demo](https://i.ytimg.com/vi/2XzlGg0mgog/maxresdefault.jpg)](https://youtu.be/2XzlGg0mgog)
 
 ---
 
