@@ -1,6 +1,10 @@
+import hmac
 import logging
 import os
+
+from dotenv import load_dotenv
 from fastmcp import FastMCP
+from fastmcp.server.auth import AccessToken, TokenVerifier
 
 from tools.calendar_math import calendar_math
 from tools.get_climate_data import get_climate_data
@@ -12,7 +16,27 @@ from tools.search_web import search_web
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 _log = logging.getLogger("zai.mcp")
 
-mcp = FastMCP("solo-explorer-tools")
+load_dotenv()
+MCP_AUTH_TOKEN: str | None = os.getenv("MCP_AUTH_TOKEN") or None
+
+
+class SharedTokenVerifier(TokenVerifier):
+    """Accepts the one bearer token shared with travel_agent.py."""
+
+    def __init__(self, token: str):
+        super().__init__()
+        self._token = token.encode()
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        if hmac.compare_digest(token.encode(), self._token):
+            return AccessToken(token=token, client_id="zai-app", scopes=[])
+        return None
+
+
+mcp = FastMCP(
+    "solo-explorer-tools",
+    auth=SharedTokenVerifier(MCP_AUTH_TOKEN) if MCP_AUTH_TOKEN else None,
+)
 
 
 @mcp.tool()
@@ -31,7 +55,7 @@ def search_web_tool(query: str, max_results: int = 5) -> str:
 async def read_webpage_tool(url: str) -> str:
     """
     Fetch and extract the full text content of a URL.
-    Falls back to a clear error on unrecoverable TLS failures — use search snippets instead.
+    Returns a clear error if the page cannot be fetched securely — use search snippets instead.
     """
     _log.info("read_webpage url=%r", url)
     result = await read_webpage(url)
@@ -88,7 +112,7 @@ async def get_climate_data_tool(location: str, month: str) -> str:
     """
     Get average temperature range and precipitation for a location and month.
     month: month name or 'Month YYYY' — e.g. 'April', 'April 2027', 'January'.
-    Uses live forecast for near-term dates; ERA5 historical archive (3-year avg) for future months.
+    Uses the live forecast late in the current month; ERA5 historical archive (3-year avg) otherwise.
     """
     _log.info("get_climate_data location=%r month=%r", location, month)
     result = await get_climate_data(location, month)
@@ -104,5 +128,7 @@ async def health(request):
 
 if __name__ == "__main__":
     port = int(os.getenv("MCP_PORT", "8000"))
-    _log.info("starting mcp server on port=%d", port)
-    mcp.run(transport="streamable-http", host="0.0.0.0", port=port)
+    # Without a token, stay on localhost: read_webpage_tool would be an open proxy
+    host = "0.0.0.0" if MCP_AUTH_TOKEN else "127.0.0.1"
+    _log.info("starting mcp server on %s:%d auth=%s", host, port, bool(MCP_AUTH_TOKEN))
+    mcp.run(transport="streamable-http", host=host, port=port)

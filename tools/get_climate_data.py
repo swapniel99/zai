@@ -10,6 +10,31 @@ ARCHIVE_URL  = "https://archive-api.open-meteo.com/v1/archive"
 
 DAILY_VARS = ["temperature_2m_max", "temperature_2m_min", "precipitation_sum"]
 FORECAST_HORIZON_DAYS = 16
+ARCHIVE_LAG_DAYS = 7  # the archive trails real time by a few days
+
+
+def _month_range(year: int, month: int) -> tuple[date, date]:
+    return date(year, month, 1), date(year, month, cal_mod.monthrange(year, month)[1])
+
+
+def _resolve_year(month: int, year: int | None, today: date) -> int:
+    """Without a year, use the next occurrence of the month (this month counts)."""
+    if year is not None:
+        return year
+    return today.year if month >= today.month else today.year + 1
+
+
+def _use_forecast(start: date, end: date, today: date) -> bool:
+    """Only when the forecast covers the whole month, so totals are never partial."""
+    return start <= today <= end and end < today + timedelta(days=FORECAST_HORIZON_DAYS)
+
+
+def _archive_years(month: int, year: int, today: date) -> list[int]:
+    """The 3 most recent complete instances of the month before the target year."""
+    latest = min(year - 1, today.year)
+    if _month_range(latest, month)[1] > today - timedelta(days=ARCHIVE_LAG_DAYS):
+        latest -= 1
+    return [latest - i for i in range(3)]
 
 
 async def _geocode(client: httpx.AsyncClient, location: str) -> tuple[float, float, str] | None:
@@ -47,7 +72,8 @@ async def get_climate_data(location: str, month: str) -> str:
     """
     Return temperature range and precipitation for a location and month.
     month: month name or 'Month YYYY' (e.g. 'April', 'April 2027').
-    Uses live forecast for dates within 16 days; historical ERA5 archive otherwise.
+    Uses the live forecast when it covers the rest of the current month;
+    otherwise averages the 3 most recent complete years from the ERA5 archive.
     """
     month_names = {m.lower(): i for i, m in enumerate(cal_mod.month_abbr) if m}
     month_names.update({m.lower(): i for i, m in enumerate(cal_mod.month_name) if m})
@@ -58,9 +84,8 @@ async def get_climate_data(location: str, month: str) -> str:
         return f"Could not parse month: {month}"
 
     today = date.today()
-    target_year = int(parts[1]) if len(parts) > 1 else today.year
-    start = date(target_year, target_month, 1)
-    end   = date(target_year, target_month, cal_mod.monthrange(target_year, target_month)[1])
+    target_year = _resolve_year(target_month, int(parts[1]) if len(parts) > 1 else None, today)
+    start, end = _month_range(target_year, target_month)
 
     try:
         async with httpx.AsyncClient(timeout=15) as client:
@@ -69,15 +94,14 @@ async def get_climate_data(location: str, month: str) -> str:
                 return f"Could not geocode location: {location}"
             lat, lon, label = geo
 
-            if start <= today + timedelta(days=FORECAST_HORIZON_DAYS):
-                forecast_end = min(end, today + timedelta(days=FORECAST_HORIZON_DAYS - 1))
+            if _use_forecast(start, end, today):
                 resp = await client.get(
                     FORECAST_URL,
                     params={
                         "latitude": lat, "longitude": lon,
                         "daily": ",".join(DAILY_VARS),
                         "start_date": start.isoformat(),
-                        "end_date": forecast_end.isoformat(),
+                        "end_date": end.isoformat(),
                         "timezone": "auto",
                     },
                 )
@@ -85,10 +109,9 @@ async def get_climate_data(location: str, month: str) -> str:
                 return _fmt(label, month, _summarise(resp.json().get("daily", {})))
 
             else:
-                # Fetch 3 prior years concurrently
+                # Fetch the 3 years concurrently
                 async def _fetch_year(yr: int) -> dict:
-                    s = date(yr, target_month, 1)
-                    e = date(yr, target_month, cal_mod.monthrange(yr, target_month)[1])
+                    s, e = _month_range(yr, target_month)
                     r = await client.get(
                         ARCHIVE_URL,
                         params={
@@ -102,7 +125,7 @@ async def get_climate_data(location: str, month: str) -> str:
                     r.raise_for_status()
                     return r.json().get("daily", {})
 
-                years_data = await asyncio.gather(*[_fetch_year(target_year - i) for i in range(1, 4)])
+                years_data = await asyncio.gather(*[_fetch_year(y) for y in _archive_years(target_month, target_year, today)])
 
                 all_max, all_min, all_precip = [], [], []
                 for d in years_data:

@@ -53,10 +53,8 @@ The agent talks to a **single** `FastMCP` server (`mcp_server.py`) exposing exac
 * **Purpose:** Queries the web for event dates, travel logistics, visa requirements, safety advisories, and general destination research. Returns ranked URL snippets with summaries.
 
 ### 2. `read_webpage(url: str) -> str` *(async)*
-* **Backend:** Custom `tools/read_webpage.py` — two-tier fallback chain:
-  1. `httpx.AsyncClient` + `readability-lxml` + `BeautifulSoup` (standard TLS)
-  2. `httpx.AsyncClient verify=False` (expired/self-signed certs)
-  Returns a clear error message if the site has an unrecoverable server-side TLS failure (e.g., `TLSV1_ALERT_INTERNAL_ERROR`), prompting the LLM to fall back to `search_web` snippets.
+* **Backend:** Custom `tools/read_webpage.py` — `httpx.AsyncClient` + `readability-lxml` + `BeautifulSoup`, always with certificate checks.
+  Returns a clear error message if the page cannot be fetched securely (e.g., expired certificate, `TLSV1_ALERT_INTERNAL_ERROR`), prompting the LLM to fall back to `search_web` snippets.
 * **Purpose:** Extracts full body text from a URL. Used to deeply investigate official government advisories, visa portals, festival schedules, and travel forums that `search_web` only returns snippets for.
 
 ### 3. `search_reddit(query: str, max_results: int = 5) -> str` *(async)*
@@ -76,6 +74,6 @@ The agent talks to a **single** `FastMCP` server (`mcp_server.py`) exposing exac
 ### 6. `get_climate_data(location: str, month: str) -> str` *(async)*
 * **Backend:** Custom `tools/get_climate_data.py` — calls Open-Meteo APIs directly via `httpx.AsyncClient` (free, no API key):
   - Geocoding API — resolves location name to lat/lon
-  - Forecast API (`api.open-meteo.com`) — 16-day forecast for near-term dates
+  - Forecast API (`api.open-meteo.com`) — used only when it covers the rest of the current month
   - Archive API (`archive-api.open-meteo.com`) — ERA5 historical data; fetches 3 prior years concurrently via `asyncio.gather` and averages the results for future month queries
 * **Purpose:** Returns temperature range and precipitation for a location and month. Eliminates reliance on LLM training data for climate questions.

@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.shared._httpx_utils import create_mcp_http_client
 
 from client import LLM
 
@@ -42,6 +43,7 @@ MAX_TURNS = 20
 LLM_PROVIDER: str | None = os.getenv("LLM_PROVIDER")  # e.g. "cerebras", "groq", None = auto
 MCP_PORT: int = int(os.getenv("MCP_PORT", "8000"))
 MCP_SERVER_URL: str = os.getenv("MCP_SERVER_URL", f"http://127.0.0.1:{MCP_PORT}/mcp")
+MCP_AUTH_TOKEN: str | None = os.getenv("MCP_AUTH_TOKEN") or None  # must match mcp_server.py
 
 def _tool_label(name: str, args: dict) -> str:
     q = args.get("query", "")
@@ -336,7 +338,11 @@ async def _run_core(
     messages = history + [{"role": "user", "content": user_message}]
 
     _log.info("run_core query=%r", user_message[:120])
-    async with streamable_http_client(MCP_SERVER_URL) as (read, write, _):
+    headers = {"Authorization": f"Bearer {MCP_AUTH_TOKEN}"} if MCP_AUTH_TOKEN else None
+    async with (
+        create_mcp_http_client(headers=headers) as http_client,
+        streamable_http_client(MCP_SERVER_URL, http_client=http_client) as (read, write, _),
+    ):
         async with ClientSession(read, write) as session:
             await session.initialize()
             mcp_tools = (await session.list_tools()).tools

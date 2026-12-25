@@ -34,12 +34,13 @@ LLM_PROVIDER=cerebras                      # or groq, gemini, or omit for auto-s
 GATEWAY_API_KEY=                           # required by gateway for authenticated providers
 MCP_SERVER_URL=http://127.0.0.1:8000/mcp  # optional override
 MCP_PORT=8000                              # optional override
+MCP_AUTH_TOKEN=                            # shared secret; without it the MCP server only listens on localhost
 REDDIT_CLIENT_ID=                          # optional; enables full post content
 REDDIT_CLIENT_SECRET=                      # optional; enables full post content
 ```
 
 ### Render deployment
-Two services defined in `render.yaml`: `zai-mcp` (MCP server) and `zai-app` (API + UI). Production uses `LLM_PROVIDER=gemini` and `GATEWAY_API_KEY` set via Render dashboard. Requires Python 3.14.
+Two services defined in `render.yaml`: `zai-mcp` (MCP server) and `zai-app` (API + UI). Production uses `LLM_PROVIDER=gemini` and `GATEWAY_API_KEY` set via Render dashboard. `MCP_AUTH_TOKEN` is generated on `zai-mcp` and shared with `zai-app` by `render.yaml`. Requires Python 3.14.
 
 Agent traces (full LLM turn logs) written to `logs/trace_<timestamp>.json` automatically.
 
@@ -50,7 +51,7 @@ Agent traces (full LLM turn logs) written to `logs/trace_<timestamp>.json` autom
 ### Current state (complete)
 - `mcp_server.py` — `FastMCP` server registering 6 tools. Tool *registration only*; all logic lives in `tools/`.
 - `tools/` — 6 custom Python modules, each mapping to one PRD capability (web search, page reading, Reddit, media, date math, climate).
-- `tests/test_tools.py` — 18 pytest tests with `asyncio_mode=auto`; tests primary paths, fallback chains, and MCP registration.
+- `tests/test_tools.py` — pytest tests with `asyncio_mode=auto`; tests primary paths, fallback chains, and MCP registration.
 - `travel_agent.py` — core agentic loop. Connects to `mcp_server.py` via HTTP (`streamable_http_client`), fetches tool schemas, runs native tool-calling loop (LLM → tools → LLM) via `llm_gatewayV2`. Exposes `run()` (blocking) and `run_stream()` (async generator, SSE events). `MAX_TURNS = 20`.
 - `main.py` — FastAPI on port 8080. `POST /chat/stream` (SSE), `POST /chat` (JSON fallback), `GET /health`, `GET /` (serves UI). In-memory sessions keyed by `session_id`.
 - `static/index.html` — single-file chat UI. Consumes `/chat/stream` SSE; renders Markdown (marked.js) with inline images and YouTube embeds; shows thinking/tool-progress pills in a scrollable status bar.
@@ -79,9 +80,9 @@ Parallel tool calls fire all `tool_start` events before any `tool_end` (via `asy
 - MCP server URL: `MCP_SERVER_URL` (default `http://127.0.0.1:8000/mcp`), port: `MCP_PORT` (default `8000`)
 
 ### Tool fallback chains
-- `read_webpage`: httpx standard TLS → httpx `verify=False` → explicit error string (LLM falls back to `search_web`)
+- `read_webpage`: httpx with certificate checks → explicit error string (LLM falls back to `search_web`)
 - `search_reddit`: Reddit public JSON API → `ddgs` `site:reddit.com` search
-- `get_climate_data`: Open-Meteo Forecast API (≤16 days out) vs. Archive API (ERA5, 3-year avg for future months)
+- `get_climate_data`: Open-Meteo Forecast API when it covers the rest of the current month, otherwise Archive API (ERA5, avg of the 3 most recent complete years)
 
 ### Key dependencies
 - `fastmcp` — MCP server framework

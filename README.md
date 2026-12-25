@@ -71,7 +71,7 @@ User → FastAPI (main.py)
 | `read_webpage` | Extracts clean text from any URL (readability + BS4) |
 | `search_reddit` | Searches travel subreddits for first-hand experiences |
 | `search_media` | Returns images and YouTube videos for a destination |
-| `get_climate_data` | Open-Meteo Forecast API (≤16 days) or ERA5 archive (historical averages) |
+| `get_climate_data` | Open-Meteo Forecast API (late in the current month) or ERA5 archive (3-year average) |
 | `calendar_math` | Resolves fuzzy date expressions to concrete ranges |
 
 ---
@@ -117,6 +117,7 @@ LLM_GATEWAY_V2_URL=http://localhost:8100   # LLM gateway endpoint
 LLM_PROVIDER=cerebras                      # or groq, or omit for auto-select
 MCP_SERVER_URL=http://127.0.0.1:8000/mcp  # optional override
 MCP_PORT=8000                              # optional override
+MCP_AUTH_TOKEN=                            # shared secret; without it the MCP server only listens on localhost
 REDDIT_CLIENT_ID=                          # optional — enables full post content
 REDDIT_CLIENT_SECRET=                      # optional — enables full post content
 ```
@@ -169,7 +170,7 @@ Returns `{ "status": "ok" }`.
 ## Testing
 
 ```bash
-# Run all 21 tests
+# Run all tests
 uv run pytest
 
 # Run a specific test class
@@ -179,7 +180,7 @@ uv run pytest tests/test_tools.py::TestCalendarMath
 uv run pytest tests/test_tools.py::TestCalendarMath::test_tomorrow
 ```
 
-Tests cover primary paths, fallback chains, and MCP tool registration. All tests run against live APIs — no mocking.
+Tests cover primary paths, fallback chains, and MCP tool registration. Most tests run against live APIs.
 
 ---
 
@@ -188,7 +189,7 @@ Tests cover primary paths, fallback chains, and MCP tool registration. All tests
 ```
 zai/
 ├── main.py              # FastAPI server (port 8080)
-├── travel_agent.py      # Core agentic loop (MAX_TURNS = 12)
+├── travel_agent.py      # Core agentic loop (MAX_TURNS = 20)
 ├── mcp_server.py        # FastMCP tool registration
 ├── client.py            # LLM gateway client
 ├── prompt.md            # System prompt

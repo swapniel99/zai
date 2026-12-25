@@ -60,18 +60,17 @@ Replaced with `ddgs` — correct package name for the maintained fork. Same API 
 
 ### Fallback chains
 
-**`read_webpage`** (two-tier):
-1. `httpx.AsyncClient` standard TLS + `readability-lxml` extraction
-2. `httpx.AsyncClient verify=False` — handles expired/self-signed certs
-3. Returns explicit error string for unrecoverable server-side TLS; LLM falls back to `search_web` snippets.
+**`read_webpage`**:
+1. `httpx.AsyncClient` with certificate checks + `readability-lxml` extraction
+2. Returns explicit error string if the page cannot be fetched securely; LLM falls back to `search_web` snippets.
 
 **`search_reddit`** (two-tier):
 1. Reddit public JSON API — returns post titles, scores, selftext
 2. `ddgs.text("site:reddit.com …")` — anonymous fallback when API is unavailable
 
 **`get_climate_data`** (two-path, not fallback):
-- Dates within 16 days → Open-Meteo Forecast API
-- Dates beyond 16 days → Open-Meteo Archive API, 3 prior years averaged
+- Forecast covers the rest of the current month → Open-Meteo Forecast API
+- Otherwise → Open-Meteo Archive API, 3 most recent complete years averaged
 
 ### `calendar_math` resolution pipeline
 `parsedatetime` → `dateparser` → `calendar.monthcalendar()` (ordinal weekday patterns).
@@ -85,13 +84,13 @@ LLM must call this tool for any date expression rather than computing dates itse
 mcp_server.py               # FastMCP server — tool registration only
 tools/
   search_web.py             # ddgs.DDGS().text()
-  read_webpage.py           # httpx + readability-lxml, two-tier TLS fallback
+  read_webpage.py           # httpx + readability-lxml
   search_reddit.py          # Reddit public JSON API + ddgs fallback
   search_media.py           # ddgs.DDGS().images() / .videos()
   calendar_math.py          # hybrid date resolver
   get_climate_data.py       # Open-Meteo geocoding + forecast + archive
 tests/
-  test_tools.py             # pytest suite, 21 tests, asyncio_mode=auto
+  test_tools.py             # pytest suite, asyncio_mode=auto
 ```
 
 ---
@@ -99,7 +98,7 @@ tests/
 ## Testing Strategy
 
 - **Primary paths**: all 6 tools tested against live APIs.
-- **Fallback paths**: `read_webpage` expired-cert (badssl.com), `search_reddit` DDGS fallback (mock `httpx.AsyncClient` with `ConnectError`), `read_webpage` unrecoverable TLS (visitshetland.com).
+- **Fallback paths**: `read_webpage` refuses expired cert (badssl.com), `search_reddit` DDGS fallback (mock `httpx.AsyncClient` with `ConnectError`), `read_webpage` TLS failure (visitshetland.com).
 - **Edge cases**: `calendar_math` unresolvable query, `get_climate_data` bad location (geocode failure).
 - **MCP registration**: `mcp.list_tools()` asserts all 6 tools present with non-empty descriptions.
 - Dynamic dates computed at test runtime (`datetime.now()`) — no hardcoded "tomorrow" strings.
